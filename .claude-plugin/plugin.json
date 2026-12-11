@@ -1,0 +1,8 @@
+{
+  "name": "book-cards",
+  "version": "1.2.0",
+  "description": "拆书做成 SQ3R 知识卡并入库 yinian-read（API 落库 + 卡组 HTML + 扫码进小程序加入卡包）",
+  "author": {
+    "name": "one-mind-ai"
+  }
+}

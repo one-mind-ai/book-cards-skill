@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>__TITLE__ · 知识卡组</title>
+<style>
+  :root{
+    --paper:#f5f2ea; --card:#17181c; --ink:#17181c; --lime:#b9f03e;
+    --muted:#77797f; --quote-bg:#fffdf7; --line:#e5e0d4;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{background:var(--paper);color:var(--ink);font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1080px;margin:0 auto;padding:32px 20px 80px}
+  /* ---- 头部 ---- */
+  header{margin-bottom:20px}
+  .head{display:flex;justify-content:space-between;gap:24px;align-items:flex-start}
+  .head-main{flex:1;min-width:0}
+  .book-meta{font-size:13px;color:var(--muted);letter-spacing:.06em;margin-bottom:10px}
+  h1{font-size:34px;line-height:1.2;font-weight:700}
+  .subtitle{margin-top:8px;font-size:15px;color:var(--muted)}
+  .qr-box{flex-shrink:0;text-align:center;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 10px 8px;width:128px}
+  .qr-box img{width:104px;height:104px;display:block;margin:0 auto}
+  .qr-tip{margin-top:6px;font-size:11px;line-height:1.5;color:var(--muted)}
+  .qr-tip b{color:var(--ink)}
+  .stats{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+  .stat{background:var(--card);color:#fff;border-radius:999px;padding:6px 14px;font-size:12px}
+  .stat b{color:var(--lime);font-weight:600;margin-right:4px}
+  /* ---- 模块 chips ---- */
+  .chips{position:sticky;top:0;z-index:10;background:linear-gradient(var(--paper) 82%,transparent);padding:14px 0 12px;display:flex;gap:8px;flex-wrap:wrap}
+  .chip{cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 15px;font-size:13px;color:var(--ink);transition:all .15s}
+  .chip .n{color:var(--muted);font-size:11px;margin-left:3px}
+  .chip.on{background:var(--card);color:#fff;border-color:var(--card)}
+  .chip.on .n{color:var(--lime)}
+  /* ---- 卡格 ---- */
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(236px,1fr));gap:14px;margin-top:8px}
+  .kcard{background:var(--card);color:#fff;border-radius:16px;padding:18px 16px 14px;min-height:168px;display:flex;flex-direction:column;cursor:pointer;transition:transform .15s,box-shadow .15s;position:relative}
+  .kcard:hover{transform:translateY(-3px);box-shadow:0 10px 24px rgba(23,24,28,.18)}
+  .tag{align-self:flex-start;background:var(--lime);color:var(--ink);font-size:11px;font-weight:600;border-radius:6px;padding:2px 7px;letter-spacing:.04em}
+  .kcard .no{position:absolute;top:16px;right:14px;font-size:11px;color:#9a9ca3}
+  .kcard h3{margin-top:12px;font-size:17px;line-height:1.35;font-weight:600}
+  .kcard p{margin-top:8px;font-size:12.5px;line-height:1.65;color:#b9bbc2;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  .kcard .foot{margin-top:auto;padding-top:12px;font-size:11px;color:#85878e;display:flex;justify-content:space-between;align-items:center}
+  .lv-core{color:var(--lime)}
+  /* ---- 弹层（CardModal 风格） ---- */
+  .overlay{position:fixed;inset:0;background:rgba(15,16,20,.55);display:none;z-index:50;overflow-y:auto;padding:5vh 14px}
+  .overlay.open{display:block}
+  .modal{max-width:700px;margin:0 auto;background:var(--paper);border-radius:20px;padding:26px 24px 30px}
+  .crumb{font-size:12px;color:var(--muted);display:flex;justify-content:space-between;align-items:center}
+  .crumb .x{cursor:pointer;font-size:20px;line-height:1;color:var(--ink);padding:2px 8px}
+  .modal h2{font-size:27px;margin:14px 0 4px;line-height:1.3}
+  .m-tag{display:inline-block;background:var(--lime);border-radius:6px;padding:2px 8px;font-size:11px;font-weight:600;margin-bottom:6px}
+  .sec-label{margin:22px 0 8px;font-size:12px;letter-spacing:.14em;color:var(--muted);font-weight:600}
+  .ask{background:var(--card);color:#fff;border-radius:14px;padding:16px 18px;font-size:15px;line-height:1.7}
+  .ask .q{color:var(--lime);font-weight:700;margin-right:8px}
+  .quote{background:var(--quote-bg);border-left:3px solid var(--lime);border-radius:0 12px 12px 0;padding:14px 16px;font-size:14.5px;line-height:1.8}
+  .quote .src{display:block;margin-top:8px;font-size:12px;color:var(--muted)}
+  .defn{font-size:15px;line-height:1.7}
+  .recast{font-size:14.5px;line-height:1.85;color:#3a3c42}
+  .bounds{list-style:none}
+  .bounds li{position:relative;padding-left:18px;font-size:13.5px;line-height:1.8;color:#4a4c52;margin-bottom:6px}
+  .bounds li::before{content:"";position:absolute;left:2px;top:.72em;width:7px;height:7px;border-radius:50%;background:var(--card)}
+  footer{margin-top:36px;font-size:12px;color:var(--muted);text-align:center}
+  @media (max-width:640px){h1{font-size:26px}.grid{grid-template-columns:repeat(2,1fr)}.kcard{min-height:150px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="head">
+      <div class="head-main">
+        <div class="book-meta">SQ3R 知识卡组 · book-cards 出品</div>
+        <h1 id="bk-title"></h1>
+        <div class="subtitle" id="bk-sub"></div>
+        <div class="stats" id="bk-stats"></div>
+      </div>
+      <div class="qr-box" id="qr-box">
+        <img id="qr-img" alt="小程序码">
+        <div class="qr-tip"><b>扫码进小程序</b><br>加入我的卡包</div>
+      </div>
+    </div>
+  </header>
+  <div class="chips" id="chips"></div>
+  <div class="grid" id="grid"></div>
+  <footer id="foot"></footer>
+</div>
+
+<div class="overlay" id="overlay" onclick="if(event.target===this)closeModal()">
+  <div class="modal" id="modal"></div>
+</div>
+
+<script>
+const BOOK = __BOOK_JSON__;
+const CARDS = __CARDS_JSON__;
+const QRCODE = '__QRCODE_DATAURL__'; // 带参小程序码（scene 携带 bookId，落 deck 页）；空串 = 未配置微信，隐藏二维码
+
+const $ = (s) => document.querySelector(s);
+const modules = [...new Set(CARDS.map(c => c.module))];
+let cur = '全部';
+
+function renderHeader(){
+  $('#bk-title').textContent = `《${BOOK.title}》`;
+  $('#bk-sub').textContent = [BOOK.subtitle, BOOK.author].filter(Boolean).join(' ｜ ');
+  const core = CARDS.filter(c => c.level === '核心').length;
+  $('#bk-stats').innerHTML =
+    `<span class="stat"><b>${CARDS.length}</b>张卡</span>` +
+    `<span class="stat"><b>${modules.length}</b>个模块</span>` +
+    `<span class="stat"><b>${core}</b>张核心</span>`;
+}
+function renderChips(){
+  const box = $('#chips');
+  box.innerHTML = '';
+  [['全部', CARDS.length], ...modules.map(m => [m, CARDS.filter(c => c.module === m).length])]
+    .forEach(([m, n]) => {
+      const b = document.createElement('button');
+      b.className = 'chip' + (m === cur ? ' on' : '');
+      b.innerHTML = `${m}<span class="n">${n}</span>`;
+      b.onclick = () => { cur = m; renderChips(); renderGrid(); };
+      box.appendChild(b);
+    });
+}
+function renderGrid(){
+  const list = cur === '全部' ? CARDS : CARDS.filter(c => c.module === cur);
+  $('#grid').innerHTML = list.map((c, i) => `
+    <div class="kcard" onclick="openModal('${c.id}')">
+      <span class="tag">${c.module}</span>
+      <span class="no">N${String(i + 1).padStart(2, '0')}</span>
+      <h3>${esc(c.name)}</h3>
+      <p>${esc(c.definition)}</p>
+      <div class="foot"><span>${c.id}</span><span class="${c.level === '核心' ? 'lv-core' : ''}">${c.level || ''}</span></div>
+    </div>`).join('');
+}
+function openModal(id){
+  const c = CARDS.find(x => x.id === id);
+  if (!c) return;
+  $('#modal').innerHTML = `
+    <div class="crumb"><span>${c.module} / 认知卡</span><span class="x" onclick="closeModal()">✕</span></div>
+    <span class="m-tag">${c.level || ''}</span>
+    <h2>${esc(c.name)}</h2>
+    <div class="sec-label">01 / 提问</div>
+    <div class="ask"><span class="q">Q·</span>${esc(c.trigger)}</div>
+    <div class="sec-label">02 / 原文</div>
+    <div class="quote">「${esc(c.quote)}」<span class="src">—— ${esc(c.source)}</span></div>
+    <div class="sec-label">一句话定义</div>
+    <div class="defn">${esc(c.definition)}</div>
+    <div class="sec-label">03 / 复述</div>
+    <div class="recast">${esc(c.reconstruct)}</div>
+    <div class="sec-label">04 / 边界</div>
+    <ul class="bounds">${c.boundaries.map(b => `<li>${esc(b)}</li>`).join('')}</ul>`;
+  $('#overlay').classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+function closeModal(){
+  $('#overlay').classList.remove('open');
+  document.body.style.overflow = '';
+}
+const AMP = String.fromCharCode(38); // &：实体用码点拼装，避免源码里出现可被误解析的实体字面量
+function esc(s){ return String(s ?? '').replace(/&/g, AMP+'amp;').replace(/</g, AMP+'lt;').replace(/>/g, AMP+'gt;').replace(/"/g, AMP+'quot;'); }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+renderHeader(); renderChips(); renderGrid();
+if (QRCODE) {
+  $('#qr-img').src = QRCODE;
+} else {
+  $('#qr-box').style.display = 'none';
+}
+$('#foot').textContent = `《${BOOK.title}》· 共 ${CARDS.length} 张 SQ3R 知识卡 · 由 book-cards 拆书流程生成`;
+</script>
+</body>
+</html>

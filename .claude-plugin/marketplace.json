@@ -1,0 +1,16 @@
+{
+  "name": "one-mind-ai",
+  "owner": {
+    "name": "one-mind-ai"
+  },
+  "metadata": {
+    "description": "一念·精读系列 Claude 技能：拆书成知识卡并入库、生成卡组页与小程序码"
+  },
+  "plugins": [
+    {
+      "name": "book-cards",
+      "source": "./",
+      "description": "拆书做成 SQ3R 知识卡并入库：查重直读、五步拆解、API 落库、卡组 HTML 与扫码入包"
+    }
+  ]
+}
