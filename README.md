@@ -28,13 +28,22 @@ claude plugin install book-cards@one-mind-ai
 
 ## 前置条件
 
-| 变量 | 位置 | 说明 |
-|---|---|---|
-| `YINIAN_API_BASE` | 调用方环境 | API 地址，默认 `https://api.wenxinbiji.com` |
-| `YINIAN_IMPORT_TOKEN` | 调用方环境 | 导入令牌，请求头 `x-import-token` 传递 |
-| `BOOK_IMPORT_TOKEN` | 服务端（yinian-read-web 部署环境） | 与上面的令牌一致；未配置时 token 通道关闭 |
+**开箱即用，无需任何配置。** 默认走匿名通道：
 
-没有令牌无法落库（接口按 token 或管理员会话鉴权）。
+| 能力 | 匿名（默认） | 持升级凭证（运营） |
+|---|---|---|
+| 查重搜索 / 读取公开书卡组 | ✅（120 次/小时/IP） | ✅ 不限量，且可见 PRIVATE 书 |
+| 导入新书 | ✅（10 次/小时/IP），**强制 PRIVATE** | ✅ 状态可选（PRIVATE/ARCHIVED/DRAFT/ACTIVE） |
+| 更新已有书（同名 slug） | ❌ 返回 409 `book_exists` | ✅ 幂等 upsert |
+| `reset` 重导 / `active` 上架 | ❌ 返回 403 `token_required` | ✅ |
+
+PRIVATE 书不会出现在发现页、选书推荐与思维树共鸣书卡；用户在小程序内可把它加入个人卡包正常学习——
+对使用者来说导入即生效、不影响线上公共内容。
+
+需要**更新已有书、重导、上架公共书**时才需要升级凭证：服务方（yinian-read-web 部署环境）配置
+`BOOK_IMPORT_TOKEN`，使用者把它设为环境变量 `YINIAN_IMPORT_TOKEN`，技能会自动以
+`x-import-token` 头携带；不设环境变量也可以，技能在需要时会直接在对话里向你要。
+`YINIAN_API_BASE`（API 地址）可选项，默认 `https://api.wenxinbiji.com`，仅自部署/测试环境需要覆盖。
 
 ## 使用
 

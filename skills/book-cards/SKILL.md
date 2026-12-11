@@ -1,13 +1,13 @@
 ---
 name: book-cards
-version: 1.2.0
+version: 1.3.0
 description: |
-  拆书做成 SQ3R 知识卡并入库（yinian-read-web）。输入书名先查库：命中直接读取已有卡组；
-  未命中才执行五步拆解（Survey 全局理解 → 五模块提取 → 三重验证 → 逻辑分析与模块归组 →
-  合成知识卡），产出与 POST /api/admin/books/import 兼容的入库 JSON，先 dry-run 校验再调
-  API 落库（Book/Chapter/Card，卡片直接 APPROVED）。落库后生成可直接浏览的卡组 HTML，
-  内嵌带参小程序码（scene 携带 bookId），扫码进小程序可一键加入卡包。非公版书默认落
-  PRIVATE（不进发现页/选书推荐，可导入个人卡包）。解说音频暂缓（成本考虑，接口已备好）。
+  拆书做成 SQ3R 知识卡并入库（yinian-read-web）。零配置可用：输入书名先查库，命中直接读取
+  已有卡组；未命中执行五步拆解（Survey → 五模块提取 → 三重验证 → 逻辑分析与模块归组 →
+  合成知识卡），dry-run 校验后调 POST /api/admin/books/import 落库——匿名通道只增不改、
+  强制 PRIVATE（不进发现页/选书推荐，可在小程序加入个人卡包）。落库后生成可直接浏览的卡组
+  HTML，内嵌带参小程序码（scene 携带 bookId），扫码进小程序一键加入卡包。更新已有书/上架
+  ACTIVE 等运营操作才需要 token。解说音频暂缓（成本考虑，接口已备好）。
   当用户说「拆书」「把《X》做成知识卡」「拆解这本书」「拆完导入书库」「导入新书卡组」等时使用。
 allowed-tools:
   - Bash
@@ -39,30 +39,39 @@ allowed-tools:
 
 默认第 1–4 步连续执行（每步在回复中输出小节简报），第 5 步开始写文件。用户要求分步确认时按步暂停。
 
-## 外部调用前置
+## 零配置与升级凭证
 
-- 服务端（`YINIAN_API_BASE`，默认 `https://api.wenxinbiji.com`）需已部署本仓库并配置环境变量
-  `BOOK_IMPORT_TOKEN`（未配置时 token 通道关闭，仅管理台 session 可调）。
-- 调用方持有 token 后放 `YINIAN_IMPORT_TOKEN` 环境变量；鉴权头：`x-import-token: $YINIAN_IMPORT_TOKEN`。
-- 若两个变量都未设置，先向用户索要；缺 token 时无法落库（yinian-read-web 仓库维护者可用管理台 session 走本地路径）。
+**默认零配置**：不需要任何环境变量即可完整走通「查重 → 拆解 → 落库（匿名通道）→ 卡组 HTML + 小程序码」。
+
+匿名通道规则（服务端强制，无需用户配合）：
+- 导入的书**强制 `status: PRIVATE`**：不进发现页/选书推荐/共鸣书卡，用户可在小程序加入个人卡包正常学习；
+- **只增不改**：slug 已存在时返回 `409 book_exists`（附 bookId），不会覆盖任何既有内容；
+- `reset / active / draft / status` 等参数匿名调用返回 `403 token_required`；
+- 限频：导入 10 次/小时/IP（`429 rate_limited`），查重搜索 120 次/小时/IP；
+- 查重搜索**匿名看不到 PRIVATE 书**（保护私人书卡内容）——自己此前拆的 PRIVATE 书靠导入时的 409 识别。
+
+升级凭证（仅运营场景需要）：要**更新已有书、reset 重导、设 DRAFT/ACTIVE/ARCHIVED** 时，
+持 `x-import-token: $YINIAN_IMPORT_TOKEN`（值 = 服务端 `BOOK_IMPORT_TOKEN`）或管理员会话调用。
+用户没提供且任务涉及这些操作时，用 AskUserQuestion 索要。
+`YINIAN_API_BASE` 覆盖 API 地址（默认 `https://api.wenxinbiji.com`），仅自部署/测试环境需要。
 
 ## 第 0 步：收集输入
 
 **0.1 书名查重（拿到书名后立即做，必做第一步）：**
 
 ```bash
-curl -sS "$YINIAN_API_BASE/api/admin/books/import?title={书名}&withCards=1" \
-  -H "x-import-token: $YINIAN_IMPORT_TOKEN"
+curl -sS "$YINIAN_API_BASE/api/admin/books/import?title={书名}&withCards=1"
 ```
 
 按 `matches` 分支处理：
 - **唯一命中**（返回已附全量 `cards`）→ 向用户展示已有卡组概况（书名/作者/状态/章节数/卡数/module 分布），
   问：直接使用、还是仍要重新拆解？用户选**直接使用** → 跳过全部拆解步骤，直接进第 8 步汇报（可把
-  `cards` 按 HTML 模板渲染成 `{slug}-cards.html` 供审阅，bookId 已知可直接配小程序码）；选**重新拆解** → 警示重导会更新同名卡
-  （章节归组变更时需 `reset: true` 清空重导，会连带删学习记录），确认后走完整流程。
+  `cards` 按 HTML 模板渲染成 `{slug}-cards.html` 供审阅，bookId 已知可直接配小程序码）；选**重新拆解** →
+  更新既有书需持 token（见「零配置与升级凭证」），确认后走完整流程。
 - **多条命中** → 用 AskUserQuestion 列出候选（书名/作者/卡数/状态）让用户选；选定后用
   `?slug={slug}&withCards=1` 读取全量卡，再走上一条分支。都不满意则按新书继续。
-- **未命中**（`matches: []`）→ 按新书继续收集其它要素。
+- **未命中**（`matches: []`）→ 按新书继续收集其它要素。注意：匿名查重看不到 PRIVATE 书——
+  如果导入阶段返回 `409 book_exists`，说明库里已有同名 PRIVATE 书，转告用户并停止（更新需 token）。
 
 **0.2 收集剩余要素**（用 AskUserQuestion 补齐缺失项，不要替用户瞎猜书的内容来源）：
 
@@ -202,7 +211,6 @@ curl -sS "$YINIAN_API_BASE/api/admin/books/import?title={书名}&withCards=1" \
 ```bash
 curl -sS -X POST "$YINIAN_API_BASE/api/admin/books/import?dryRun=1" \
   -H "content-type: application/json" \
-  -H "x-import-token: $YINIAN_IMPORT_TOKEN" \
   -d @{slug}-data.json
 ```
 
@@ -215,28 +223,30 @@ curl -sS -X POST "$YINIAN_API_BASE/api/admin/books/import?dryRun=1" \
 ```bash
 curl -sS -X POST "$YINIAN_API_BASE/api/admin/books/import" \
   -H "content-type: application/json" \
-  -H "x-import-token: $YINIAN_IMPORT_TOKEN" \
   -d @{slug}-data.json
 ```
 
 成功返回 `{ ok: true, book: { id, slug, title, author, status }, chapterCount, cardCount, plan }`。
+匿名调用即零配置通道：书强制 PRIVATE、只增不改（同名 slug 返回 `409 book_exists`）。
+要**更新已有书或自选状态**时才加 `-H "x-import-token: $YINIAN_IMPORT_TOKEN"`。
 
 **选项语义**（放在请求体顶层）：
 
 | 字段 | 行为 |
 |---|---|
-| `slug` | 非 dry-run 必填；书按 slug 幂等 upsert |
+| `slug` | 非 dry-run 必填；匿名下必须是不存在的新 slug（重复 409），持 token 则幂等 upsert |
 | `tagline` | 宣传语，可选；传空串清除 |
 | `chapters` | 有序篇名表（数组或逗号分隔字符串），按「source 包含篇名」归章，可预建空章 |
 | `noChapters` | true = 全部直属卡（chapterId=null），非公版书用 |
-| `draft` | 导入后设 DRAFT |
-| `active` | 设为 ACTIVE 在学书；**会归档其它书**（全局唯一在学书），需用户确认 |
-| `status` | 直接指定 ARCHIVED/DRAFT/ACTIVE/PRIVATE（非公版书默认 PRIVATE；优先级低于 active/draft 开关） |
-| `reset` | **危险**：先清空该书全部卡（含 CardState 学习记录）再导，仅章节规则变更重导时用 |
+| `draft` | 需 token：导入后设 DRAFT |
+| `active` | 需 token：设为 ACTIVE 在学书；**会归档其它书**（全局唯一在学书），需用户确认 |
+| `status` | 需 token：直接指定 ARCHIVED/DRAFT/ACTIVE/PRIVATE（匿名恒为 PRIVATE） |
+| `reset` | **需 token 且危险**：先清空该书全部卡（含 CardState 学习记录）再导，仅章节规则变更重导时用 |
 
 要点：
-- 卡片创建即为 `APPROVED`，直接进学习流；新书缺省 ARCHIVED（不影响线上），确认后把 `"active": true` 再发一次即可上架。
-- 幂等：重复导入是更新而非新建；两次导入间若章节归组规则变了，必须先 `reset: true` 再导，否则旧卡不会移动。
+- 卡片创建即为 `APPROVED`，直接进学习流；匿名导入的书为 PRIVATE——不进发现页/选书推荐/共鸣书卡，
+  用户扫码进小程序即可加入个人卡包学习；要把某本书上架为公共在学书，由运营持 token 把 `"active": true` 再发一次。
+- 幂等（持 token）：重复导入是更新而非新建；两次导入间若章节归组规则变了，必须先 `reset: true` 再导，否则旧卡不会移动。
 - 接口写后主动失效服务端缓存，导入即生效（本地脚本直连库则要等 ≤5min 缓存过期）。
 - **本地备选**（仅 yinian-read-web 仓库维护者可用：本地直连数据库跑仓库内脚本）：`pnpm exec tsx scripts/import-book.ts {slug}-data.json --slug {slug} [--no-chapters|--chapters "..."] [--draft|--active] [--dry-run]`。
 
@@ -247,7 +257,6 @@ import 成功返回 `book.id`，用它生成**带参小程序码**（微信 `get
 ```bash
 BOOK_ID=<import 返回的 book.id>
 QR=$(curl -sS "$YINIAN_API_BASE/api/wxacode?page=pages/deck/index&scene=bid%3D$BOOK_ID" \
-  -H "x-import-token: $YINIAN_IMPORT_TOKEN" \
   | python3 -c "import json,sys;print(json.load(sys.stdin).get('dataUrl',''))")
 ```
 
@@ -287,16 +296,17 @@ python3 render.py {slug}-data.json templates/deck.html {slug}-cards.html "$QR"
 
 ## 第 9 步：验证与汇报
 
-1. 落库核对（无需管理台登录，token 即可）：
+1. 落库核对：
 
 ```bash
-curl -sS "$YINIAN_API_BASE/api/admin/books/import?slug={slug}" \
-  -H "x-import-token: $YINIAN_IMPORT_TOKEN"
+curl -sS "$YINIAN_API_BASE/api/admin/books/import?slug={slug}"
 ```
 
 返回 `cardCount / approvedCount / byModule / chapters`，与计划对照。
+（匿名通道核对不到刚导入的 PRIVATE 书——会返回 `404`，这属正常；此时以 import 响应里的
+`book/cardCount` 为准，或持 token 核对。）
 2. 应用侧抽查（可选）：`GET /api/study/deck?bookId=…`（需用户登录态）确认 DeckResp 结构完整。
-3. 汇报给用户：书名/slug、章节数、卡片数（核心/辅助各多少）、module 分组统计、上架状态，
+3. 汇报给用户：书名/slug、章节数、卡片数（核心/辅助各多少）、module 分组统计、上架状态（匿名导入即 PRIVATE），
    以及 `{slug}-cards.html`（浏览器直接打开浏览卡组）。
 
 ## 界面对齐参考（yinian-read-miniapp）
@@ -312,9 +322,9 @@ curl -sS "$YINIAN_API_BASE/api/admin/books/import?slug={slug}" \
 
 | 接口/脚本 | 用途 |
 |---|---|
-| `POST /api/admin/books/import` | 拆书结果落库（本 skill 主通道；token 或管理台鉴权） |
-| `GET /api/admin/books/import` | 查重搜索 `?title=`（唯一命中可带全量卡）/ 详情核对 `?slug=` / `&withCards=1` 附全量卡 |
-| `scripts/import-book.ts` | 同一导入逻辑的本地 CLI 备选（仅 yinian-read-web 仓库维护者；直连库，缓存不即时失效） |
+| `POST /api/admin/books/import` | 拆书结果落库：匿名零配置（只增+强制 PRIVATE+限频）；token/管理台 = 运营全权限 |
+| `GET /api/admin/books/import` | 查重搜索 `?title=`（匿名不出 PRIVATE 书）/ 详情核对 `?slug=` / `&withCards=1` 附全量卡 |
+| `scripts/import-book.ts` | 同一导入逻辑的本地 CLI 备选（仅仓库维护者；直连库，缓存不即时失效） |
 | `GET /api/study/deck?bookId=` | 全书卡组 DeckResp（modules 分组 + 卡含 no） |
 | `GET /api/books` | 发现页在架书（含各书 APPROVED 卡数） |
 | `GET /api/admin/cards?bookId=` | 管理台：单书章节+卡片全量（NextAuth 管理员） |
