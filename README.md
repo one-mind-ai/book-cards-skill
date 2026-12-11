@@ -30,15 +30,14 @@ claude plugin install book-cards@one-mind-ai
 
 **开箱即用，无需任何配置。** 默认走匿名通道：
 
-| 能力 | 匿名（默认） | 持升级凭证（运营） |
+| 能力 | 凭证要求 | 说明 |
 |---|---|---|
-| 查重搜索 / 读取公开书卡组 | ✅（120 次/小时/IP） | ✅ 不限量，且可见 PRIVATE 书 |
-| 导入新书 | ✅（10 次/小时/IP），**强制 PRIVATE** | ✅ 状态可选（PRIVATE/ARCHIVED/DRAFT/ACTIVE） |
-| 更新已有书（同名 slug） | ❌ 返回 409 `book_exists` | ✅ 幂等 upsert |
-| `reset` 重导 / `active` 上架 | ❌ 返回 403 `token_required` | ✅ |
+| 查重搜索 / 拉取已有卡组 | **无需任何凭证** | 通用接口 `GET /api/books/lookup`（`?title=` 搜索、`?slug=` 详情、`&withCards=1` 全量卡）；含 PRIVATE 书，限 120 次/小时/IP |
+| 导入新书 | **无需任何凭证** | 强制 `PRIVATE`，只增不改（同名 slug 返回 409），限 10 次/小时/IP |
+| 更新已有书 / `reset` 重导 / 状态控制（DRAFT·ACTIVE·ARCHIVED） | 需升级凭证 | 持 token（`x-import-token`）或管理员会话 |
 
-PRIVATE 书不会出现在发现页、选书推荐与思维树共鸣书卡；用户在小程序内可把它加入个人卡包正常学习——
-对使用者来说导入即生效、不影响线上公共内容。
+PRIVATE 书不会出现在发现页、选书推荐与思维树共鸣书卡（不上架推荐面），但可通过 lookup 接口检索到——
+这是拆书查重闭环的前提；用户在小程序内可把它加入个人卡包正常学习，导入即生效、不影响线上公共内容。
 
 需要**更新已有书、重导、上架公共书**时才需要升级凭证：服务方（yinian-read-web 部署环境）配置
 `BOOK_IMPORT_TOKEN`，使用者把它设为环境变量 `YINIAN_IMPORT_TOKEN`，技能会自动以

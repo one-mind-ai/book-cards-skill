@@ -1,6 +1,6 @@
 ---
 name: book-cards
-version: 1.3.0
+version: 1.3.1
 description: |
   拆书做成 SQ3R 知识卡并入库（yinian-read-web）。零配置可用：输入书名先查库，命中直接读取
   已有卡组；未命中执行五步拆解（Survey → 五模块提取 → 三重验证 → 逻辑分析与模块归组 →
@@ -47,8 +47,9 @@ allowed-tools:
 - 导入的书**强制 `status: PRIVATE`**：不进发现页/选书推荐/共鸣书卡，用户可在小程序加入个人卡包正常学习；
 - **只增不改**：slug 已存在时返回 `409 book_exists`（附 bookId），不会覆盖任何既有内容；
 - `reset / active / draft / status` 等参数匿名调用返回 `403 token_required`；
-- 限频：导入 10 次/小时/IP（`429 rate_limited`），查重搜索 120 次/小时/IP；
-- 查重搜索**匿名看不到 PRIVATE 书**（保护私人书卡内容）——自己此前拆的 PRIVATE 书靠导入时的 409 识别。
+- 限频：导入 10 次/小时/IP（`429 rate_limited`）；通用查询接口 120 次/小时/IP；
+- 查重与拉取走**无鉴权通用接口 `GET /api/books/lookup`**（含 PRIVATE 书——查重必须能命中此前导入的私人书，
+  去重闭环才成立）。PRIVATE 的语义是「不上架推荐面」（发现页/选书推荐/共鸣书卡排除），而非「不可检索」。
 
 升级凭证（仅运营场景需要）：要**更新已有书、reset 重导、设 DRAFT/ACTIVE/ARCHIVED** 时，
 持 `x-import-token: $YINIAN_IMPORT_TOKEN`（值 = 服务端 `BOOK_IMPORT_TOKEN`）或管理员会话调用。
@@ -60,7 +61,7 @@ allowed-tools:
 **0.1 书名查重（拿到书名后立即做，必做第一步）：**
 
 ```bash
-curl -sS "$YINIAN_API_BASE/api/admin/books/import?title={书名}&withCards=1"
+curl -sS "$YINIAN_API_BASE/api/books/lookup?title={书名}&withCards=1"
 ```
 
 按 `matches` 分支处理：
@@ -69,9 +70,9 @@ curl -sS "$YINIAN_API_BASE/api/admin/books/import?title={书名}&withCards=1"
   `cards` 按 HTML 模板渲染成 `{slug}-cards.html` 供审阅，bookId 已知可直接配小程序码）；选**重新拆解** →
   更新既有书需持 token（见「零配置与升级凭证」），确认后走完整流程。
 - **多条命中** → 用 AskUserQuestion 列出候选（书名/作者/卡数/状态）让用户选；选定后用
-  `?slug={slug}&withCards=1` 读取全量卡，再走上一条分支。都不满意则按新书继续。
-- **未命中**（`matches: []`）→ 按新书继续收集其它要素。注意：匿名查重看不到 PRIVATE 书——
-  如果导入阶段返回 `409 book_exists`，说明库里已有同名 PRIVATE 书，转告用户并停止（更新需 token）。
+  `GET /api/books/lookup?slug={slug}&withCards=1` 读取全量卡，再走上一条分支。都不满意则按新书继续。
+- **未命中**（`matches: []`）→ 按新书继续收集其它要素。若导入阶段返回 `409 book_exists`
+  （书名没搜到但 slug 撞了），转告用户库里已有该书，停止导入或换 slug（更新需 token）。
 
 **0.2 收集剩余要素**（用 AskUserQuestion 补齐缺失项，不要替用户瞎猜书的内容来源）：
 
@@ -299,12 +300,10 @@ python3 render.py {slug}-data.json templates/deck.html {slug}-cards.html "$QR"
 1. 落库核对：
 
 ```bash
-curl -sS "$YINIAN_API_BASE/api/admin/books/import?slug={slug}"
+curl -sS "$YINIAN_API_BASE/api/books/lookup?slug={slug}"
 ```
 
-返回 `cardCount / approvedCount / byModule / chapters`，与计划对照。
-（匿名通道核对不到刚导入的 PRIVATE 书——会返回 `404`，这属正常；此时以 import 响应里的
-`book/cardCount` 为准，或持 token 核对。）
+返回 `cardCount / approvedCount / byModule / chapters`，与计划对照（无鉴权，PRIVATE 书同样可查）。
 2. 应用侧抽查（可选）：`GET /api/study/deck?bookId=…`（需用户登录态）确认 DeckResp 结构完整。
 3. 汇报给用户：书名/slug、章节数、卡片数（核心/辅助各多少）、module 分组统计、上架状态（匿名导入即 PRIVATE），
    以及 `{slug}-cards.html`（浏览器直接打开浏览卡组）。
@@ -323,7 +322,7 @@ curl -sS "$YINIAN_API_BASE/api/admin/books/import?slug={slug}"
 | 接口/脚本 | 用途 |
 |---|---|
 | `POST /api/admin/books/import` | 拆书结果落库：匿名零配置（只增+强制 PRIVATE+限频）；token/管理台 = 运营全权限 |
-| `GET /api/admin/books/import` | 查重搜索 `?title=`（匿名不出 PRIVATE 书）/ 详情核对 `?slug=` / `&withCards=1` 附全量卡 |
+| `GET /api/books/lookup` | **通用查询（无鉴权）**：查重 `?title=`、单书概况 `?slug=`、全量卡 `&withCards=1`；含 PRIVATE 书，限 120 次/小时/IP |
 | `scripts/import-book.ts` | 同一导入逻辑的本地 CLI 备选（仅仓库维护者；直连库，缓存不即时失效） |
 | `GET /api/study/deck?bookId=` | 全书卡组 DeckResp（modules 分组 + 卡含 no） |
 | `GET /api/books` | 发现页在架书（含各书 APPROVED 卡数） |
